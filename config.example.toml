@@ -1,0 +1,27 @@
+# Copy to config.toml and edit.
+
+# Your train's Bluetooth address (find it with: python scan.py --probe)
+# On the Pi/Linux it looks like "44:A6:E5:41:AE:72"; on a Mac it's a long UUID.
+address = "XX:XX:XX:XX:XX:XX"
+
+# Speed is 0-31. Start low (6-10) and raise it if your curves handle it.
+cruise_speed = 8
+
+# How long the train runs at cruise speed each hour (seconds).
+run_seconds = 75
+
+# Toot the whistle once per hour like a cuckoo clock (3 toots at 3 o'clock).
+cuckoo_toots = true
+
+# Have the conductor make an announcement before departing.
+announce = true
+
+# Master volume 0-7. Only sent if send_volume = true: on our engine the volume
+# command drops the Bluetooth connection, so set volume with the remote instead.
+send_volume = false
+volume = 5
+
+# Only run between these hours (24h clock, inclusive). Belt-and-braces with the
+# systemd timer, so manual/cron runs also respect quiet hours.
+first_hour = 9
+last_hour = 21

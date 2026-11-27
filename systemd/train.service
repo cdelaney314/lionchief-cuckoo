@@ -1,0 +1,14 @@
+[Unit]
+Description=Lionel train service (holds Bluetooth connection, runs hourly)
+After=bluetooth.target
+Wants=bluetooth.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/AutomatedTrains
+ExecStart=/home/pi/AutomatedTrains/.venv/bin/python -u train_service.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
