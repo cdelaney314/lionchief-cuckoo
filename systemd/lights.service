@@ -1,0 +1,14 @@
+[Unit]
+Description=Village lights (sends building colours to the Arduino)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/AutomatedTrains/lights
+ExecStart=/home/pi/AutomatedTrains/.venv/bin/python -u lights_service.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

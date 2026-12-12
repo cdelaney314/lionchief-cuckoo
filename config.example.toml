@@ -21,7 +21,7 @@ announce = true
 send_volume = false
 volume = 5
 
-# Only run between these hours (24h clock, inclusive). Belt-and-braces with the
-# systemd timer, so manual/cron runs also respect quiet hours.
+# Only run between these hours (24h clock, inclusive). train_service.py runs on
+# the hour in this window; cuckoo.py also skips runs outside it unless --force.
 first_hour = 9
 last_hour = 21
