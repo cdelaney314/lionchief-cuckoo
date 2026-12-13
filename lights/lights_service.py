@@ -1,17 +1,19 @@
 """Village lights service.
 
 Runs on the Pi. Works out what each building should show and sends it to the
-Arduino Uno (plugged into the Pi by USB) as one JSON line per building.
-Currently: the Berkeley Building weather beacon.
+Arduino Uno (plugged into the Pi by USB) as one JSON line per building:
+  - Berkeley Building: weather beacon from the NWS forecast (weather.py)
+  - Hancock Tower:     the CheerLights colour (cheerlights.py)
 
-    python lights_service.py                 # run forever (systemd runs this)
-    python lights_service.py --once          # check the weather, send once, exit
-    python lights_service.py --set red flash # send a fixed look (wiring test)
-    python lights_service.py --dry-run       # print what would be sent, no Arduino
+    python lights_service.py                  # run forever (systemd runs this)
+    python lights_service.py --once           # weather + CheerLights now, send once, exit
+    python lights_service.py --set red flash  # send a fixed look to the Berkeley (wiring test)
+    python lights_service.py --set green steady --id hancock
+    python lights_service.py --dry-run        # print what would be sent, no Arduino
 
 The Arduino resets when the port opens, so this keeps the port open and resends
-the current look every minute; if the Uno is unplugged or restarts, the beacon
-comes back on its own.
+every look once a minute; if the Uno is unplugged or restarts, the lights come
+back on their own. CheerLights changes are sent within a second or two.
 """
 
 import argparse
@@ -20,14 +22,15 @@ import glob
 import json
 import time
 
+from cheerlights import CheerLights
 from weather import beacon_now
 
 WEATHER_EVERY = 15 * 60   # seconds between forecast checks (NWS updates ~hourly)
 RESEND_EVERY = 60         # seconds between resends to the Arduino
 BAUD = 115200
 
-COLOURS = {"red": (255, 0, 0), "blue": (0, 0, 255), "green": (0, 255, 0),
-           "white": (255, 255, 255), "off": (0, 0, 0)}
+TEST_COLOURS = {"red": (255, 0, 0), "blue": (0, 0, 255), "green": (0, 255, 0),
+                "white": (255, 255, 255), "off": (0, 0, 0)}
 
 
 def log(msg: str):
@@ -84,35 +87,54 @@ class Arduino:
                 self.ser = None
 
 
-def berkeley_message(rgb, fx) -> dict:
-    return {"id": "berkeley", "rgb": list(rgb), "fx": fx}
+def message(building: str, rgb, fx: str = "steady") -> dict:
+    return {"id": building, "rgb": list(rgb), "fx": fx}
 
 
-def send_and_report(arduino: Arduino, message: dict):
-    reply = arduino.send(message)
+def send_and_report(arduino: Arduino, msg: dict):
+    reply = arduino.send(msg)
     if not reply.get("ok"):
-        log(f"Arduino rejected {message}: {reply}")
+        log(f"Arduino rejected {msg}: {reply}")
     return reply
 
 
-def serve(arduino: Arduino):
-    look, last_weather, last_send = None, 0.0, 0.0
+def serve(arduino: Arduino, cheer: CheerLights):
+    beacon, last_weather = None, 0.0
+    hancock = None
+    last_send = 0.0
     while True:
         now = time.time()
-        if look is None or now - last_weather >= WEATHER_EVERY:
+
+        # Berkeley: weather beacon
+        if beacon is None or now - last_weather >= WEATHER_EVERY:
             try:
-                new_look, reason = beacon_now()
-                if new_look != look:
-                    log(f"Berkeley beacon: {new_look[0]}  ({reason})")
-                look, last_weather = new_look, now
-                last_send = 0                # send the change right away
+                new_beacon, reason = beacon_now()
+                if new_beacon != beacon:
+                    log(f"Berkeley beacon: {new_beacon[0]}  ({reason})")
+                    last_send = 0                # send the change right away
+                beacon, last_weather = new_beacon, now
             except Exception as e:
                 log(f"weather check failed: {e!r}; keeping the last look")
                 last_weather = now - WEATHER_EVERY + 120   # retry in 2 minutes
-        if look is not None and now - last_send >= RESEND_EVERY:
+
+        # Hancock: CheerLights
+        name = cheer.current()
+        if name and name != hancock:
+            log(f"Hancock (CheerLights): {name}")
+            hancock = name
+            last_send = 0
+
+        # Send everything we know, on change and once a minute
+        if now - last_send >= RESEND_EVERY:
+            msgs = []
+            if beacon is not None:
+                _, rgb, fx = beacon
+                msgs.append(message("berkeley", rgb, fx))
+            if hancock is not None:
+                msgs.append(message("hancock", cheer.rgb(hancock)))
             try:
-                _, rgb, fx = look
-                send_and_report(arduino, berkeley_message(rgb, fx))
+                for m in msgs:
+                    send_and_report(arduino, m)
                 last_send = now
             except Exception as e:
                 log(f"couldn't reach the Arduino: {e!r}; retrying")
@@ -124,26 +146,35 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", help="serial port (default: find the Uno)")
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--once", action="store_true", help="check weather, send once, exit")
+    ap.add_argument("--once", action="store_true",
+                    help="check weather + CheerLights, send once, exit")
     ap.add_argument("--set", nargs=2, metavar=("COLOUR", "FX"),
-                    help=f"send a fixed look, e.g. --set red flash ({', '.join(COLOURS)}; steady/flash)")
+                    help=f"send a fixed look ({', '.join(TEST_COLOURS)}; steady/flash)")
+    ap.add_argument("--id", default="berkeley", help="building for --set (berkeley or hancock)")
     args = ap.parse_args()
 
     arduino = Arduino(args.port, args.dry_run)
+    cheer = CheerLights(log)
     try:
         if args.set:
             colour, fx = args.set
-            print(send_and_report(arduino, berkeley_message(COLOURS[colour], fx)))
+            print(send_and_report(arduino, message(args.id, TEST_COLOURS[colour], fx)))
         elif args.once:
-            (name, rgb, fx), reason = beacon_now()
-            log(f"Berkeley beacon: {name}  ({reason})")
-            print(send_and_report(arduino, berkeley_message(rgb, fx)))
+            (bname, rgb, fx), reason = beacon_now()
+            log(f"Berkeley beacon: {bname}  ({reason})")
+            print(send_and_report(arduino, message("berkeley", rgb, fx)))
+            cname = cheer.current()          # one HTTP read; no need for MQTT here
+            if cname:
+                log(f"Hancock (CheerLights): {cname}")
+                print(send_and_report(arduino, message("hancock", cheer.rgb(cname))))
         else:
             log("village lights service starting")
-            serve(arduino)
+            cheer.start()
+            serve(arduino, cheer)
     except KeyboardInterrupt:
         log("stopped")
     finally:
+        cheer.stop()
         arduino.close()
 
 

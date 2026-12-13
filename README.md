@@ -142,10 +142,16 @@ sudo systemctl kill -s USR1 --kill-whom=main train
 **While the service is running, `cuckoo.py` can't connect** (one connection at a
 time). Stop it first with `sudo systemctl stop train`, then `start` it again afterwards.
 
-## Village lights (Berkeley Building weather beacon)
+## Village lights
 
 The Pi works out the colours; an **Arduino Uno** plugged into the Pi by USB
 drives the LEDs. Files are in `lights/`.
+
+- **Berkeley Building:** weather beacon (`weather.py`)
+- **Hancock Tower:** the worldwide [CheerLights](https://cheerlights.com) colour
+  (`cheerlights.py`). Anyone can change it, e.g. by posting `#cheerlights purple`
+  on Bluesky. Followed live over MQTT (`mqtt.cheerlights.com`), with ThingSpeak
+  polling as a fallback.
 
 The beacon follows the real one's rhyme, using the National Weather Service
 hourly forecast for Back Bay (no API key needed):
@@ -159,22 +165,27 @@ hourly forecast for Back Bay (no API key needed):
 
 **Arduino:**
 1. Arduino IDE → Tools → Manage Libraries: install **ArduinoJson** (v7).
-2. Wire the beacon LED (plain 4-leg RGB LED, common cathode), each colour through
-   a 220 Ω resistor: red → pin 9, blue → pin 11 (green → pin 10 is optional; the
-   beacon only uses red and blue), longest leg → GND. For a common-anode LED, put
-   the longest leg on 5V and set `COMMON_ANODE = true` in the sketch.
+2. Wire the LEDs (plain 4-leg RGB LEDs, common cathode), each colour leg through
+   its own 220 Ω resistor, longest leg → GND:
+   - Berkeley beacon: red → pin 9, blue → pin 11 (green → pin 10 optional; the beacon only uses red and blue)
+   - Hancock: red → pin 5, green → pin 6, blue → pin 3
+
+   For common-anode LEDs, put the longest leg on 5V and set `COMMON_ANODE = true` in the sketch.
 3. Wiring test: upload `lights/arduino/blink_red/blink_red.ino`. The LED should blink red.
 4. Upload `lights/arduino/village_lights/village_lights.ino`, then test from the
    Serial Monitor (115200 baud, "Newline" line ending) by pasting
-   `{"id":"berkeley","rgb":[0,0,255],"fx":"flash"}`. Reply: `{"ok":true,"id":"berkeley"}`.
+   `{"id":"berkeley","rgb":[0,0,255],"fx":"flash"}` or
+   `{"id":"hancock","rgb":[0,255,0],"fx":"steady"}`. Reply: `{"ok":true,"id":"..."}`.
 
 **Pi:**
 ```bash
 cd ~/AutomatedTrains
-.venv/bin/pip install -r requirements.txt          # adds pyserial
+.venv/bin/pip install -r requirements.txt          # adds pyserial, paho-mqtt
 cd lights
 ../.venv/bin/python weather.py                      # what the beacon should show and why
+../.venv/bin/python cheerlights.py                  # live CheerLights colour (Ctrl+C to stop)
 ../.venv/bin/python lights_service.py --set blue flash   # wiring test via the Uno
+../.venv/bin/python lights_service.py --set green steady --id hancock
 ../.venv/bin/python lights_service.py --once        # real forecast, sent once
 sudo cp ../systemd/lights.service /etc/systemd/system/
 sudo systemctl daemon-reload

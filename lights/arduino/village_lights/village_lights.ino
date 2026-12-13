@@ -4,27 +4,24 @@
 // USB serial (115200 baud). This sketch decodes it and shows it.
 //
 //   {"id":"berkeley","rgb":[255,0,0],"fx":"flash"}     fx: "steady" or "flash"
+//   {"id":"hancock","rgb":[0,255,0],"fx":"steady"}
 //
-// Replies with one JSON line: {"ok":true,"id":"berkeley"} or {"ok":false,"error":"..."}
+// Replies with one JSON line: {"ok":true,"id":"..."} or {"ok":false,"error":"..."}
 // Sends {"ready":true} at startup.
 //
-// Library (Arduino IDE > Tools > Manage Libraries): ArduinoJson by Benoit Blanchon (v7)
+// Library (Arduino IDE > Sketch > Include Library > Manage Libraries):
+//   ArduinoJson by Benoit Blanchon (v7)
 //
-// Wiring (Berkeley beacon: plain RGB LED, common cathode):
-//   red leg   -> 220 ohm resistor -> pin 9
-//   green leg -> 220 ohm resistor -> pin 10   (optional: the beacon only uses red and blue)
-//   blue leg  -> 220 ohm resistor -> pin 11
-//   longest (common) leg -> GND
-// For a common-anode LED, connect the common leg to 5V and set COMMON_ANODE to true.
+// Wiring: plain 4-leg RGB LEDs, common cathode. Each colour leg goes through
+// its own 220 ohm resistor to the pin below; the longest (common) leg to GND.
+//   Berkeley beacon (weather):  red -> 9,  green -> 10 (optional), blue -> 11
+//   Hancock Tower (CheerLights): red -> 5, green -> 6,             blue -> 3
+// All six are PWM pins on the Uno. For common-anode LEDs, put the common leg
+// on 5V and set COMMON_ANODE to true.
 
 #include <ArduinoJson.h>
 
-// ---- Berkeley Building beacon ----
-const uint8_t BERKELEY_R = 9;            // all three are PWM pins on the Uno
-const uint8_t BERKELEY_G = 10;
-const uint8_t BERKELEY_B = 11;
 const bool COMMON_ANODE = false;
-
 const uint8_t BRIGHTNESS = 255;          // 0-255, scales every colour
 const unsigned long FLASH_MS = 700;      // on for this long, then off for this long
 
@@ -32,7 +29,18 @@ struct Look {
   uint8_t r, g, b;
   bool flash;
 };
-Look berkeleyLook = {0, 0, 0, false};    // dark until the Pi says otherwise
+
+struct Building {
+  const char *id;
+  uint8_t pinR, pinG, pinB;
+  Look look;                             // dark until the Pi says otherwise
+};
+
+Building buildings[] = {
+  {"berkeley", 9, 10, 11, {0, 0, 0, false}},
+  {"hancock",  5,  6,  3, {0, 0, 0, false}},
+};
+const uint8_t NUM_BUILDINGS = sizeof(buildings) / sizeof(buildings[0]);
 
 char line[128];
 uint8_t lineLen = 0;
@@ -44,12 +52,22 @@ void writeChannel(uint8_t pin, uint8_t level) {
   analogWrite(pin, COMMON_ANODE ? 255 - v : v);
 }
 
-void showBerkeley() {
-  const Look &look = berkeleyLook;
-  bool on = !look.flash || (millis() / FLASH_MS) % 2 == 0;
-  writeChannel(BERKELEY_R, on ? look.r : 0);
-  writeChannel(BERKELEY_G, on ? look.g : 0);
-  writeChannel(BERKELEY_B, on ? look.b : 0);
+void showAll() {
+  bool flashOn = (millis() / FLASH_MS) % 2 == 0;
+  for (uint8_t i = 0; i < NUM_BUILDINGS; i++) {
+    const Building &b = buildings[i];
+    bool on = !b.look.flash || flashOn;
+    writeChannel(b.pinR, on ? b.look.r : 0);
+    writeChannel(b.pinG, on ? b.look.g : 0);
+    writeChannel(b.pinB, on ? b.look.b : 0);
+  }
+}
+
+Building *findBuilding(const char *id) {
+  for (uint8_t i = 0; i < NUM_BUILDINGS; i++) {
+    if (strcmp(buildings[i].id, id) == 0) return &buildings[i];
+  }
+  return nullptr;
 }
 
 // ---- Serial JSON in ----
@@ -68,6 +86,11 @@ void handleLine(char *text) {
   }
 
   const char *id = doc["id"] | "";
+  Building *building = findBuilding(id);
+  if (building == nullptr) {
+    replyError("unknown id");
+    return;
+  }
   JsonArray rgb = doc["rgb"];
   if (rgb.isNull() || rgb.size() != 3) {
     replyError("rgb must be [r,g,b]");
@@ -78,21 +101,15 @@ void handleLine(char *text) {
     replyError("fx must be steady or flash");
     return;
   }
-  Look look = {
+
+  building->look = {
     (uint8_t)constrain(rgb[0] | 0, 0, 255),
     (uint8_t)constrain(rgb[1] | 0, 0, 255),
     (uint8_t)constrain(rgb[2] | 0, 0, 255),
     strcmp(fx, "flash") == 0
   };
-
-  if (strcmp(id, "berkeley") == 0) {
-    berkeleyLook = look;
-  } else {
-    replyError("unknown id");
-    return;
-  }
   Serial.print(F("{\"ok\":true,\"id\":\""));
-  Serial.print(id);
+  Serial.print(building->id);
   Serial.println(F("\"}"));
 }
 
@@ -118,15 +135,17 @@ void readSerial() {
 }
 
 void setup() {
-  pinMode(BERKELEY_R, OUTPUT);
-  pinMode(BERKELEY_G, OUTPUT);
-  pinMode(BERKELEY_B, OUTPUT);
-  showBerkeley();                        // start dark
+  for (uint8_t i = 0; i < NUM_BUILDINGS; i++) {
+    pinMode(buildings[i].pinR, OUTPUT);
+    pinMode(buildings[i].pinG, OUTPUT);
+    pinMode(buildings[i].pinB, OUTPUT);
+  }
+  showAll();                             // start dark
   Serial.begin(115200);
   Serial.println(F("{\"ready\":true}"));
 }
 
 void loop() {
   readSerial();
-  showBerkeley();
+  showAll();
 }
