@@ -96,6 +96,21 @@ async def probe(train):
         print(f"  {label:<24} {result}")
 
 
+def show_hours(cfg: dict) -> list:
+    """Hours (24h clock) with a show. `run_hours = [9, 17, 19, 21]` in config.toml,
+    or every hour from first_hour to last_hour if run_hours isn't set."""
+    hours = cfg.get("run_hours")
+    if hours:
+        return sorted(int(h) for h in hours)
+    return list(range(cfg.get("first_hour", 9), cfg.get("last_hour", 21) + 1))
+
+
+def headlight_on(cfg: dict, hour: int) -> bool:
+    """Headlight stays on from the first show of the day to the last."""
+    hours = show_hours(cfg)
+    return bool(hours) and hours[0] <= hour <= hours[-1]
+
+
 async def routine(train, cfg: dict, hour: int):
     cruise = cfg.get("cruise_speed", 8)
 
@@ -114,13 +129,11 @@ async def routine(train, cfg: dict, hour: int):
         await optional("conductor announcement", train.speak())
         await asyncio.sleep(4)  # let the conductor finish before the whistle
 
-    # Depart: bell + long whistle, then ease up to speed
+    # Depart: bell, then ease up to speed
     await train.bell(True)
     await asyncio.sleep(2)
     await train.bell(False)
-    await train.horn(True)
     await train.ramp_to(cruise)
-    await train.horn(False)
 
     await asyncio.sleep(cfg.get("run_seconds", 75))
 
@@ -179,8 +192,8 @@ def main():
     cfg = load_config(args.config)
     now = dt.datetime.now()
     if not (args.force or args.test or args.probe):
-        if not (cfg.get("first_hour", 9) <= now.hour <= cfg.get("last_hour", 21)):
-            print(f"{now:%H:%M} is outside running hours; skipping.")
+        if now.hour not in show_hours(cfg):
+            print(f"{now:%H:%M} isn't a show hour ({show_hours(cfg)}); skipping. Use --force to run anyway.")
             return
 
     # Bluetooth can be flaky; retry the *connection* a few times. If we fail

@@ -21,7 +21,11 @@ announce = true
 send_volume = false
 volume = 5
 
-# Only run between these hours (24h clock, inclusive). train_service.py runs on
-# the hour in this window; cuckoo.py also skips runs outside it unless --force.
+# Show times: the train runs at the top of each of these hours (24h clock).
+# Headlight is on from the first show to the last. cuckoo.py also skips runs
+# at other hours unless --force.
+run_hours = [9, 17, 19, 21]
+
+# Used only if run_hours is missing: a show every hour from first_hour to last_hour.
 first_hour = 9
 last_hour = 21

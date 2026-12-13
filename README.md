@@ -129,8 +129,9 @@ journalctl -u train -f        # live log (Ctrl+C stops watching, not the train)
 ```
 
 The service stays connected to the engine all the time, so the seeking sound
-doesn't play between runs. It runs on the hour between `first_hour` and
-`last_hour`, turns the headlight off overnight, and starts by itself after a reboot
+doesn't play between runs. It runs at the hours listed in `run_hours`
+in `config.toml` (default `[9, 17, 19, 21]`: 9am, 5pm, 7pm and 9pm), keeps the
+headlight on from the first show to the last, and starts by itself after a reboot
 or power cut.
 
 **Extra run on demand** (e.g. for guests):

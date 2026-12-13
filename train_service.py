@@ -19,7 +19,7 @@ import datetime as dt
 import signal
 from pathlib import Path
 
-from cuckoo import HERE, DryRunTrain, load_config, routine
+from cuckoo import HERE, DryRunTrain, headlight_on, load_config, routine, show_hours
 from lionchief import LionChief
 
 KEEPALIVE_SECONDS = 60   # how often to check the link / nudge the engine
@@ -28,10 +28,6 @@ RECONNECT_SECONDS = 20   # wait between reconnect attempts
 
 def log(msg: str):
     print(f"{dt.datetime.now():%Y-%m-%d %H:%M:%S}  {msg}", flush=True)
-
-
-def running_hours(cfg: dict, hour: int) -> bool:
-    return cfg.get("first_hour", 9) <= hour <= cfg.get("last_hour", 21)
 
 
 def next_top_of_hour(now: dt.datetime) -> dt.datetime:
@@ -76,13 +72,13 @@ async def stay_connected(train, cfg: dict, run_now: asyncio.Event):
             run_now.clear()
             await run_once(train, cfg, "manual")
         elif dt.datetime.now() >= next_run:
-            if running_hours(cfg, next_run.hour):
+            if next_run.hour in show_hours(cfg):
                 await run_once(train, cfg, f"{next_run:%-I %p}")
             next_run = next_top_of_hour(dt.datetime.now())
         else:
-            # Keepalive: a harmless write that also keeps the headlight on during
-            # running hours and off overnight. Raises if the link has gone.
-            await train.lights(running_hours(cfg, dt.datetime.now().hour))
+            # Keepalive: a harmless write that also keeps the headlight on from
+            # the first show to the last, off overnight. Raises if the link has gone.
+            await train.lights(headlight_on(cfg, dt.datetime.now().hour))
 
 
 async def serve(cfg: dict, dry_run: bool):
@@ -115,7 +111,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     cfg = load_config(args.config)
-    log(f"train service starting; runs on the hour {cfg.get('first_hour', 9)}:00-{cfg.get('last_hour', 21)}:00")
+    log("train service starting; shows at " + ", ".join(f"{h}:00" for h in show_hours(cfg)))
     try:
         asyncio.run(serve(cfg, args.dry_run))
     except KeyboardInterrupt:
