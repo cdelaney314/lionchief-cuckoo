@@ -1,5 +1,5 @@
 [Unit]
-Description=Village lights (sends building colours to the Arduino)
+Description=Village lights (sends building colors to the Arduino)
 After=network-online.target
 Wants=network-online.target
 

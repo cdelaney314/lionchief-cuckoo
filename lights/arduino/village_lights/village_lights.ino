@@ -1,6 +1,6 @@
 // Village lights: drives the building LEDs for the Christmas village.
 //
-// The Raspberry Pi decides the colours and sends one JSON object per line over
+// The Raspberry Pi decides the colors and sends one JSON object per line over
 // USB serial (115200 baud). This sketch decodes it and shows it.
 //
 //   {"id":"berkeley","rgb":[255,0,0],"fx":"flash"}     fx: "steady" or "flash"
@@ -12,7 +12,7 @@
 // Library (Arduino IDE > Sketch > Include Library > Manage Libraries):
 //   ArduinoJson by Benoit Blanchon (v7)
 //
-// Wiring: plain 4-leg RGB LEDs, common cathode. Each colour leg goes through
+// Wiring: plain 4-leg RGB LEDs, common cathode. Each color leg goes through
 // its own 220 ohm resistor to the pin below; the longest (common) leg to GND.
 //   Berkeley beacon (weather):  red -> 9,  green -> 10 (optional), blue -> 11
 //   Hancock Tower (CheerLights): red -> 5, green -> 6,             blue -> 3
@@ -22,7 +22,7 @@
 #include <ArduinoJson.h>
 
 const bool COMMON_ANODE = false;
-const uint8_t BRIGHTNESS = 255;          // 0-255, scales every colour
+const uint8_t BRIGHTNESS = 255;          // 0-255, scales every color
 const unsigned long FLASH_MS = 700;      // on for this long, then off for this long
 
 struct Look {

@@ -26,7 +26,7 @@ from lionchief import LionChief
 KEEPALIVE_SECONDS = 60   # how often to check the link / nudge the engine
 RECONNECT_SECONDS = 20   # wait between reconnect attempts
 CATCH_UP = dt.timedelta(minutes=15)   # a late show still runs within this window
-LAST_SHOW_FILE = HERE / ".last_show"  # survives service restarts, so a show never repeats
+LAST_SHOW_FILE = HERE.parent / ".last_show"  # repo root; survives restarts, so a show never repeats
 
 
 def log(msg: str):
@@ -149,7 +149,7 @@ async def serve(cfg: dict, dry_run: bool):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default=HERE / "config.toml", type=Path)
+    ap.add_argument("--config", default=HERE.parent / "config.toml", type=Path)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     cfg = load_config(args.config)

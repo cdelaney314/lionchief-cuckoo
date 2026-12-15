@@ -3,7 +3,7 @@
 Runs on the Pi. Works out what each building should show and sends it to the
 Arduino Uno (plugged into the Pi by USB) as one JSON line per building:
   - Berkeley Building: weather beacon from the NWS forecast (weather.py)
-  - Hancock Tower:     the CheerLights colour (cheerlights.py)
+  - Hancock Tower:     the CheerLights color (cheerlights.py)
 
     python lights_service.py                  # run forever (systemd runs this)
     python lights_service.py --once           # weather + CheerLights now, send once, exit
@@ -29,7 +29,7 @@ WEATHER_EVERY = 15 * 60   # seconds between forecast checks (NWS updates ~hourly
 RESEND_EVERY = 60         # seconds between resends to the Arduino
 BAUD = 115200
 
-TEST_COLOURS = {"red": (255, 0, 0), "blue": (0, 0, 255), "green": (0, 255, 0),
+TEST_COLORS = {"red": (255, 0, 0), "blue": (0, 0, 255), "green": (0, 255, 0),
                 "white": (255, 255, 255), "off": (0, 0, 0)}
 
 
@@ -148,8 +148,8 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--once", action="store_true",
                     help="check weather + CheerLights, send once, exit")
-    ap.add_argument("--set", nargs=2, metavar=("COLOUR", "FX"),
-                    help=f"send a fixed look ({', '.join(TEST_COLOURS)}; steady/flash)")
+    ap.add_argument("--set", nargs=2, metavar=("COLOR", "FX"),
+                    help=f"send a fixed look ({', '.join(TEST_COLORS)}; steady/flash)")
     ap.add_argument("--id", default="berkeley", help="building for --set (berkeley or hancock)")
     args = ap.parse_args()
 
@@ -157,8 +157,8 @@ def main():
     cheer = CheerLights(log)
     try:
         if args.set:
-            colour, fx = args.set
-            print(send_and_report(arduino, message(args.id, TEST_COLOURS[colour], fx)))
+            color, fx = args.set
+            print(send_and_report(arduino, message(args.id, TEST_COLORS[color], fx)))
         elif args.once:
             (bname, rgb, fx), reason = beacon_now()
             log(f"Berkeley beacon: {bname}  ({reason})")

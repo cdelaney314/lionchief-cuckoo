@@ -1,28 +1,28 @@
-"""Follow the CheerLights colour (https://cheerlights.com) for the Hancock Tower.
+"""Follow the CheerLights color (https://cheerlights.com) for the Hancock Tower.
 
-Anyone in the world can set the CheerLights colour (Bluesky "#cheerlights red",
+Anyone in the world can set the CheerLights color (Bluesky "#cheerlights red",
 the CheerLights Discord, or the Android app); every CheerLights light follows it.
 
 Listens on the CheerLights MQTT broker, so changes arrive within a second, and
 falls back to polling ThingSpeak once a minute if MQTT can't connect.
 
-    python cheerlights.py      # print the colour now and each time it changes
+    python cheerlights.py      # print the color now and each time it changes
 """
 
 import threading
 import time
 import urllib.request
 
-BROKER = "mqtt.cheerlights.com"   # port 1883, no login; topics hold the current colour
+BROKER = "mqtt.cheerlights.com"   # port 1883, no login; topics hold the current color
 PORT = 1883
 TOPIC = "color"
 HTTP_URL = "https://api.thingspeak.com/channels/1417/field/1/last.txt"
 POLL_EVERY = 60                   # seconds, only while MQTT is down
 USER_AGENT = "village-lights/1.0"
 
-# The eleven CheerLights colours, tuned for an RGB LED. (The official HEX values
-# are web colours: e.g. green #008000 is half brightness and oldlace looks white.)
-COLOURS = {
+# The eleven CheerLights colors, tuned for an RGB LED. (The official HEX values
+# are web colors: e.g. green #008000 is half brightness and oldlace looks white.)
+COLORS = {
     "red":     (255, 0, 0),
     "green":   (0, 255, 0),
     "blue":    (0, 0, 255),
@@ -49,17 +49,17 @@ class CheerLights:
         self._client = None
         self._last_poll = 0.0
 
-    # ---- current colour ----
+    # ---- current color ----
     def _set(self, name: str, source: str):
         name = name.strip().lower().replace(" ", "")
-        if name not in COLOURS:
-            self.log(f"CheerLights: ignoring unknown colour {name!r} from {source}")
+        if name not in COLORS:
+            self.log(f"CheerLights: ignoring unknown color {name!r} from {source}")
             return
         with self._lock:
             self._name = name
 
     def current(self):
-        """The latest colour name, or None if we haven't heard one yet.
+        """The latest color name, or None if we haven't heard one yet.
         Polls over HTTP (at most once a minute) whenever MQTT is down."""
         mqtt_up = self._client is not None and self._client.is_connected()
         if not mqtt_up and time.time() - self._last_poll >= POLL_EVERY:
@@ -73,7 +73,7 @@ class CheerLights:
 
     @staticmethod
     def rgb(name: str):
-        return COLOURS[name]
+        return COLORS[name]
 
     # ---- MQTT ----
     def start(self):
@@ -88,7 +88,7 @@ class CheerLights:
             if reason_code.is_failure:
                 self.log(f"CheerLights: MQTT connect refused: {reason_code}")
                 return
-            c.subscribe(TOPIC)   # the broker immediately sends the current colour
+            c.subscribe(TOPIC)   # the broker immediately sends the current color
             self.log("CheerLights: MQTT connected")
 
         def on_disconnect(c, userdata, flags, reason_code, properties):

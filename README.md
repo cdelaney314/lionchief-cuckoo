@@ -17,11 +17,11 @@ Raspberry Pi 3.
 
 | File | What it does |
 |---|---|
-| `train_service.py` | The always-on train service. Holds the Bluetooth connection, runs the show at each show time, reconnects if the link drops |
-| `cuckoo.py` | The show itself, plus one-off commands for testing (`--test`, `--probe`, `--force`, `--dry-run`) |
-| `lionchief.py` | Minimal LionChief Bluetooth driver |
-| `scan.py` | Finds your engine's Bluetooth address |
-| `config.example.toml` | Settings template: copy to `config.toml` |
+| `train/train_service.py` | The always-on train service. Holds the Bluetooth connection, runs the show at each show time, reconnects if the link drops |
+| `train/cuckoo.py` | The show itself, plus one-off commands for testing (`--test`, `--probe`, `--force`, `--dry-run`) |
+| `train/lionchief.py` | Minimal LionChief Bluetooth driver |
+| `train/scan.py` | Finds your engine's Bluetooth address |
+| `config.example.toml` | Train settings template: copy to `config.toml` (stays in the top folder) |
 | `lights/` | Village lights: weather beacon, CheerLights, the Arduino sketches (see [Village lights](#village-lights)) |
 | `systemd/` | `train.service` and `lights.service`: start the services at boot and restart them if they crash |
 | `setup_sd.sh` | Writes Wi-Fi/user/SSH settings onto a Pi SD card when Raspberry Pi Imager's customisation doesn't apply (see step 1) |
@@ -106,7 +106,7 @@ the engine accepts only one Bluetooth connection at a time. (The handheld remote
 doesn't use Bluetooth, so it can stay on.)
 
 ```bash
-.venv/bin/python scan.py --probe
+.venv/bin/python train/scan.py --probe
 ```
 
 Copy the address marked `<-- LIONCHIEF TRAIN` into `config.toml` (`nano config.toml`).
@@ -114,10 +114,10 @@ Copy the address marked `<-- LIONCHIEF TRAIN` into `config.toml` (`nano config.t
 ### 5. Test, in this order
 
 ```bash
-.venv/bin/python cuckoo.py --dry-run   # rehearsal, no Bluetooth
-.venv/bin/python cuckoo.py --test      # connects, headlight on, one toot (doesn't move)
-.venv/bin/python cuckoo.py --probe     # tries every command, reports which your engine accepts (doesn't move)
-.venv/bin/python cuckoo.py --force     # a full run right now
+.venv/bin/python train/cuckoo.py --dry-run   # rehearsal, no Bluetooth
+.venv/bin/python train/cuckoo.py --test      # connects, headlight on, one toot (doesn't move)
+.venv/bin/python train/cuckoo.py --probe     # tries every command, reports which your engine accepts (doesn't move)
+.venv/bin/python train/cuckoo.py --force     # a full run right now
 ```
 
 When it connects, the engine's "seeking" sound (a repeating three-note tone) stops.
@@ -182,11 +182,11 @@ afterwards, or use the extra show above instead.
 
 ## Village lights
 
-The Pi works out the colours; an **Arduino Uno** plugged into the Pi by USB
+The Pi works out the colors; an **Arduino Uno** plugged into the Pi by USB
 drives the LEDs. Files are in `lights/`.
 
 - **Berkeley Building:** weather beacon (`weather.py`)
-- **Hancock Tower:** the worldwide [CheerLights](https://cheerlights.com) colour
+- **Hancock Tower:** the worldwide [CheerLights](https://cheerlights.com) color
   (`cheerlights.py`). Anyone can change it, e.g. by posting `#cheerlights purple`
   on Bluesky. Followed live over MQTT (`mqtt.cheerlights.com`), with ThingSpeak
   polling as a fallback.
@@ -203,7 +203,7 @@ hourly forecast for Back Bay (no API key needed):
 
 **Arduino:**
 1. Arduino IDE → Tools → Manage Libraries: install **ArduinoJson** (v7).
-2. Wire the LEDs (plain 4-leg RGB LEDs, common cathode), each colour leg through
+2. Wire the LEDs (plain 4-leg RGB LEDs, common cathode), each color leg through
    its own 220 Ω resistor, longest leg → GND:
    - Berkeley beacon: red → pin 9, blue → pin 11 (green → pin 10 optional; the beacon only uses red and blue)
    - Hancock: red → pin 5, green → pin 6, blue → pin 3
@@ -221,7 +221,7 @@ cd ~/AutomatedTrains
 .venv/bin/pip install -r requirements.txt          # adds pyserial, paho-mqtt
 cd lights
 ../.venv/bin/python weather.py                      # what the beacon should show and why
-../.venv/bin/python cheerlights.py                  # live CheerLights colour (Ctrl+C to stop)
+../.venv/bin/python cheerlights.py                  # live CheerLights color (Ctrl+C to stop)
 ../.venv/bin/python lights_service.py --set blue flash   # wiring test via the Uno
 ../.venv/bin/python lights_service.py --set green steady --id hancock
 ../.venv/bin/python lights_service.py --once        # real forecast, sent once
@@ -245,8 +245,8 @@ Or, to try changes from your computer before committing them, copy them over fro
 your local checkout (this leaves the Pi's `config.toml` and `.venv` alone):
 
 ```bash
-scp *.py requirements.txt config.example.toml pi@trainpi.local:~/AutomatedTrains/
-scp -r lights pi@trainpi.local:~/AutomatedTrains/
+scp requirements.txt config.example.toml pi@trainpi.local:~/AutomatedTrains/
+scp -r train lights pi@trainpi.local:~/AutomatedTrains/
 scp systemd/*.service pi@trainpi.local:~/AutomatedTrains/systemd/
 ssh pi@trainpi.local 'sudo systemctl restart train lights'
 ```

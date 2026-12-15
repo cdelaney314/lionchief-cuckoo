@@ -25,6 +25,7 @@ from pathlib import Path
 from lionchief import LionChief
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent          # repo root: config.toml and .last_show live here
 
 
 def load_config(path: Path) -> dict:
@@ -182,7 +183,7 @@ async def run(cfg: dict, dry_run: bool, test: bool, hour: int, state: dict, do_p
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default=HERE / "config.toml", type=Path)
+    ap.add_argument("--config", default=ROOT / "config.toml", type=Path)
     ap.add_argument("--force", action="store_true", help="ignore quiet hours")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--test", action="store_true")
