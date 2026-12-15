@@ -1,25 +1,30 @@
 # lionchief-cuckoo
 
 Turns a Lionel **LionChief Bluetooth** train into a cuckoo clock. A Raspberry Pi
-talks to the engine over Bluetooth and, at the top of every hour from 9am to 9pm,
-toots the whistle once per hour (3 toots at 3 o'clock), rings the bell, runs a lap,
-and slows to a stop.
+talks to the engine over Bluetooth and, at set show times (by default 9am, 5pm,
+7pm and 9pm), toots the hour on the whistle, rings the bell, runs one lap of the
+room and stops.
+
+It also runs the lights for a Boston Christmas village: a weather beacon on the
+Berkeley Building and a [CheerLights](https://cheerlights.com) Hancock Tower,
+driven by an Arduino Uno.
 
 Built for a Christmas village display. Tested on a LionChief Bluetooth
-*Pennsylvania Flyer* with a Raspberry Pi 3.
+*Pennsylvania Flyer* running on an elevated loop near the ceiling, with a
+Raspberry Pi 3.
 
 ## What's in here
 
 | File | What it does |
 |---|---|
-| `train_service.py` | The always-on service. Holds the Bluetooth connection, runs the routine on the hour, reconnects if the link drops |
-| `cuckoo.py` | The routine itself, plus one-off commands for testing (`--test`, `--probe`, `--force`, `--dry-run`) |
+| `train_service.py` | The always-on train service. Holds the Bluetooth connection, runs the show at each show time, reconnects if the link drops |
+| `cuckoo.py` | The show itself, plus one-off commands for testing (`--test`, `--probe`, `--force`, `--dry-run`) |
 | `lionchief.py` | Minimal LionChief Bluetooth driver |
 | `scan.py` | Finds your engine's Bluetooth address |
-| `systemd/train.service` | Starts the service at boot and restarts it if it crashes |
-| `setup_sd.sh` | Writes Wi-Fi/user/SSH settings onto a Pi SD card when Raspberry Pi Imager's customisation doesn't apply (see step 1) |
 | `config.example.toml` | Settings template: copy to `config.toml` |
-| `SHOPPING_LIST.md` | Parts for the full village (sensor, button, LEDs) |
+| `lights/` | Village lights: weather beacon, CheerLights, the Arduino sketches (see [Village lights](#village-lights)) |
+| `systemd/` | `train.service` and `lights.service`: start the services at boot and restart them if they crash |
+| `setup_sd.sh` | Writes Wi-Fi/user/SSH settings onto a Pi SD card when Raspberry Pi Imager's customisation doesn't apply (see step 1) |
 
 ## What you need
 
@@ -117,9 +122,15 @@ Copy the address marked `<-- LIONCHIEF TRAIN` into `config.toml` (`nano config.t
 
 When it connects, the engine's "seeking" sound (a repeating three-note tone) stops.
 For the `--force` run, watch the track. **Ctrl+C** stops it and sends a stop to the
-engine. Adjust `cruise_speed` and `run_seconds` in `config.toml` to suit your layout.
+engine.
 
-### 6. Run it every hour
+**Make one show = one lap:** time a lap at your `cruise_speed` with a stopwatch,
+then set `run_seconds` to that time minus 2-3 seconds (the train covers some
+track speeding up and slowing down). Ours: a 45 s lap at speed 8 → `run_seconds = 42`.
+The train stops by time, not position, so it lands within a few inches of where
+it started rather than at exactly the same spot.
+
+### 6. Run it on a schedule
 
 ```bash
 sudo cp systemd/train.service /etc/systemd/system/
@@ -129,19 +140,45 @@ journalctl -u train -f        # live log (Ctrl+C stops watching, not the train)
 ```
 
 The service stays connected to the engine all the time, so the seeking sound
-doesn't play between runs. It runs at the hours listed in `run_hours`
-in `config.toml` (default `[9, 17, 19, 21]`: 9am, 5pm, 7pm and 9pm), keeps the
-headlight on from the first show to the last, and starts by itself after a reboot
-or power cut.
+doesn't play between shows. It:
 
-**Extra run on demand** (e.g. for guests):
+- runs a show at the top of each hour in `run_hours` (default `[9, 17, 19, 21]`)
+- **catches up a late show:** if the engine wasn't connected at show time but
+  connects within 15 minutes, the show runs then (the log says "N min late");
+  after that it's logged as missed. The last show time is kept in `.last_show`,
+  so reconnects and restarts never repeat a show
+- keeps the headlight on from the first show to the last, off overnight
+- starts by itself after a reboot or power cut
+
+**What a show does:** headlight on → toots the hour on the whistle (5 toots at
+5pm) → conductor announcement (if the engine supports it) → bell → eases up to
+`cruise_speed` → runs for `run_seconds` → bell while slowing to a stop → two
+short toots. About a minute in all.
+
+**Extra show on demand** (e.g. for guests). This sends the service a signal; it
+doesn't stop it:
 
 ```bash
 sudo systemctl kill -s USR1 --kill-whom=main train
 ```
 
+Handy shortcut: `echo "alias extralap='sudo systemctl kill -s USR1 --kill-whom=main train'" >> ~/.bashrc`,
+then just type `extralap`.
+
+**Settings** (`config.toml`; restart the service after changing: `sudo systemctl restart train`):
+
+| Setting | What it does |
+|---|---|
+| `address` | Engine's Bluetooth address (from `scan.py`) |
+| `cruise_speed` | Speed during the lap, 0-31 |
+| `run_seconds` | How long it runs at cruise speed |
+| `run_hours` | Show times, 24h clock, e.g. `[9, 17, 19, 21]` |
+| `cuckoo_toots` | `false` to skip toots counting the hour |
+| `announce` | `false` to skip the conductor announcement |
+
 **While the service is running, `cuckoo.py` can't connect** (one connection at a
-time). Stop it first with `sudo systemctl stop train`, then `start` it again afterwards.
+time). Stop it first with `sudo systemctl stop train`, then `start` it again
+afterwards, or use the extra show above instead.
 
 ## Village lights
 
@@ -225,6 +262,8 @@ If you change a file in `systemd/`, also run on the Pi:
 | `BleakGATTProtocolError ... Unlikely Error`, or `Service Discovery has not been performed yet` right after a command | The engine rejected a command and/or dropped the connection. Run `--probe` to see which. On our engine it was the **volume** command (the engine has no volume setting), so volume is off by default (`send_volume = false`) |
 | `--test` says it worked but the train didn't move | Expected: `--test` only does lights and one toot. Use `--force` for a run |
 | Can't connect at all | The LionChief app (or the service) is already connected. Close the app / stop the service |
+| `Device with address ... was not found`, or a show is logged as missed | The engine isn't advertising. Usually the **LionChief app** is still connected: force-quit it and **turn off the phone's Bluetooth**, then power-cycle the track. Also check the track has power |
+| `org.bluez.Error.InProgress: Operation already in progress` | Something else is connecting or scanning: stop the service and any `cuckoo.py`. If even `scan.py` fails with it, the Pi's Bluetooth is stuck: `sudo systemctl restart bluetooth`, or `sudo reboot` |
 | Random reboots, weak Bluetooth | Power supply too weak: check `vcgencmd get_throttled` |
 
 ## Command reference
